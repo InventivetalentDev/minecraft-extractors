@@ -3,6 +3,9 @@ import { assert, identifier, object } from './lib.js';
 const POTION = 373, SPAWN_EGG = 383, SPLASH = 16384;
 const KEY = /^(0|[1-9][0-9]*)(?::(0|[1-9][0-9]*))?$/;
 
+const idList = (data, ids) => Array.isArray(ids) && ids.every(id => Number.isSafeInteger(id) && Object.hasOwn(data.items, id))
+  && new Set(ids).size === ids.length;
+
 // Mirrors the vanilla conversion that the dataset records; MineRender's legacy item lookup follows the same rules.
 export function legacyItem(data, id, damage = 0) {
   if (!Number.isSafeInteger(id) || !Number.isSafeInteger(damage)) return undefined;
@@ -34,22 +37,22 @@ export function validateLegacyItems(data) {
       assert(id !== (data.fallbacks[match[1]] ?? data.items[match[1]]), `Redundant legacy item variant: ${key}`);
     }
   }
-  assert(Array.isArray(data.variants) && data.variants.every(id => Object.hasOwn(data.items, id))
-    && new Set(data.variants).size === data.variants.length, 'Invalid legacy item variants');
-  assert(Array.isArray(data.durable) && data.durable.every(id => Object.hasOwn(data.items, id) && !data.variants.includes(id))
-    && new Set(data.durable).size === data.durable.length, 'Invalid durable legacy items');
+  assert(idList(data, data.variants), 'Invalid legacy item variants');
+  assert(idList(data, data.durable) && !data.durable.some(id => data.variants.includes(id)), 'Invalid durable legacy items');
   for (const [key, id] of object(data.fallbacks, 'Legacy item fallbacks')) {
-    assert(data.variants.includes(Number(key)) && id !== data.items[key], `Invalid legacy item fallback: ${key}`);
+    assert(KEY.test(key) && data.variants.includes(Number(key)) && id !== data.items[key], `Invalid legacy item fallback: ${key}`);
     identifier(id);
   }
   const potions = object(data.potions, 'Legacy potions');
-  assert(potions.length === 128 && potions.every(([key]) => Number(key) >= 0 && Number(key) < 128), 'Legacy potions must cover damage values 0-127');
+  assert(potions.length === 128 && potions.every(([key]) => KEY.test(key) && Number(key) < 128), 'Legacy potions must cover damage values 0-127');
   for (const [, potion] of potions) identifier(potion);
   for (const [key, egg] of object(data.spawnEggs, 'Legacy spawn eggs')) {
     assert(KEY.test(key) && !key.includes(':') && Number(key) < 256, `Invalid legacy spawn egg key: ${key}`);
     identifier(egg);
     assert(egg.endsWith('_spawn_egg'), `Invalid legacy spawn egg: ${egg}`);
   }
+  // The horse is the only egg whose legacy entity name needs a rename before EntityIdFix.
+  assert(data.spawnEggs[100] === 'minecraft:horse_spawn_egg', 'Missing legacy horse spawn egg');
   return items.length;
 }
 
@@ -70,8 +73,8 @@ export function validateLegacyItemFixtures(data, fixture) {
     assert((data.spawnEggs[sample.damage] ?? null) === sample.composed, `Legacy spawn egg differs from its composed conversion: ${sample.damage}`);
     if (sample.native === null) continue;
     nativeEggs++;
-    // Where the full conversion succeeds, mapped eggs must agree with it; unmapped ones convert to a default egg.
-    if (sample.composed !== null) assert(sample.native === sample.composed, `Legacy spawn egg differs from the native conversion: ${sample.damage}`);
+    // Where the full conversion succeeds, mapped eggs must agree with it; unmapped ones convert to a default egg, not their entity's own.
+    assert(sample.composed !== null ? sample.native === sample.composed : sample.native !== `${sample.nativeEntity}_spawn_egg`, `Legacy spawn egg differs from the native conversion: ${sample.damage}`);
   }
   return { legacyItemSamples: fixture.stacks.length, legacySpawnEggNativeSamples: nativeEggs };
 }

@@ -9,7 +9,7 @@ function fixture() {
       351: 'minecraft:ink_sac', '351:4': 'minecraft:lapis_lazuli', 355: 'minecraft:red_bed', '355:14': 'minecraft:red_bed' },
     variants: [1, 351, 355], durable: [276], fallbacks: { 355: 'minecraft:white_bed' },
     potions: Object.fromEntries(Array.from({ length: 128 }, (_, damage) => [damage, damage === 37 ? 'minecraft:strong_healing' : 'minecraft:water'])),
-    spawnEggs: { 50: 'minecraft:creeper_spawn_egg' }
+    spawnEggs: { 50: 'minecraft:creeper_spawn_egg', 100: 'minecraft:horse_spawn_egg' }
   };
   const stack = (id, damage, nativeId, extra = {}) => ({ id, damage, nativeId, registered: true, nativeDamage: null, nativePotion: null, ...extra });
   const stacks = [
@@ -21,7 +21,7 @@ function fixture() {
     stack(8, 0, 'minecraft:flowing_water', { registered: false })
   ];
   const spawnEggs = Array.from({ length: 256 }, (_, damage) => {
-    const egg = damage === 50 ? 'minecraft:creeper_spawn_egg' : null;
+    const egg = data.spawnEggs[damage] ?? null;
     return { damage, composed: egg, native: egg ?? 'minecraft:pig_spawn_egg' };
   });
   return { data, samples: { stacks, spawnEggs } };
@@ -46,6 +46,11 @@ test('invalid legacy item data is rejected', () => {
     [data => { data.durable.push(1); }, /Invalid durable legacy items/],
     [data => { data.fallbacks[276] = 'minecraft:stone'; }, /Invalid legacy item fallback/],
     [data => { delete data.potions[5]; }, /must cover damage values/],
+    [data => { data.variants.push('280'); }, /Invalid legacy item variants/],
+    [data => { data.durable.push('280'); }, /Invalid durable legacy items/],
+    [data => { data.fallbacks['0355'] = 'minecraft:white_bed'; }, /Invalid legacy item fallback/],
+    [data => { data.potions['05'] = data.potions[5]; delete data.potions[5]; }, /must cover damage values/],
+    [data => { delete data.spawnEggs[100]; }, /Missing legacy horse spawn egg/],
     [data => { data.spawnEggs[51] = 'minecraft:bone'; }, /Invalid legacy spawn egg/]
   ]) {
     const { data } = fixture();
@@ -60,6 +65,7 @@ test('native fixtures reject results that differ from the data fixer', () => {
     [samples => { samples.stacks[3].nativeDamage = null; }, /Native legacy item differs: 276:15/],
     [samples => { samples.stacks[7].nativePotion = 'minecraft:healing'; }, /Native legacy item differs: 373:8229/],
     [samples => { samples.spawnEggs[50].native = 'minecraft:pig_spawn_egg'; }, /native conversion: 50/],
+    [samples => { Object.assign(samples.spawnEggs[51], { native: 'minecraft:skeleton_spawn_egg', nativeEntity: 'minecraft:skeleton' }); }, /native conversion: 51/],
     [samples => { samples.spawnEggs.pop(); }, /Incomplete native legacy item fixtures/]
   ]) {
     const { data, samples } = fixture();

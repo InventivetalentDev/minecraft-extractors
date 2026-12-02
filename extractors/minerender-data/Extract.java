@@ -518,7 +518,9 @@ public class Extract {
             String[] legacy = (String[]) field("net.minecraft.util.datafix.fixes.ItemSpawnEggFix", "ID_TO_ENTITY");
             Map<?, ?> entityIds = (Map<?, ?>) field("net.minecraft.util.datafix.fixes.EntityIdFix", "ID_MAP");
             for (int damage = 0; damage < legacy.length; damage++) {
-                String entity = legacy[damage] == null ? null : (String) entityIds.get(legacy[damage]);
+                // EntityHorseSplitFix renames EntityHorse to Horse before EntityIdFix runs.
+                String name = "EntityHorse".equals(legacy[damage]) ? "Horse" : legacy[damage];
+                String entity = name == null ? null : (String) entityIds.get(name);
                 Stack composed = null;
                 if (entity != null) {
                     var tag = new JsonObject();
@@ -540,7 +542,9 @@ public class Extract {
                     sample.put("damage", damage);
                     sample.put("composed", composed == null ? null : composed.id);
                     try {
-                        sample.put("native", stack(SPAWN_EGG, damage).id);
+                        var result = stack(SPAWN_EGG, damage);
+                        sample.put("native", result.id);
+                        sample.put("nativeEntity", result.entity);
                     } catch (RuntimeException failed) {
                         sample.put("native", null);
                     }
