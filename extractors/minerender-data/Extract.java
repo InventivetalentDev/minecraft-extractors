@@ -172,6 +172,7 @@ public class Extract {
         var blockLighting = new BlockLighting(blockRegistry, minecraftVersion);
         var legacyBiomes = new LegacyBiomes(dataVersionNumber, fixtures);
         var renames = new Renames(dataVersionNumber, fixtures);
+        var legacyItems = new LegacyItems(dataVersionNumber, fixtures);
         var blockCulling = new BlockCulling(blockRegistry, fixtures);
 
         var dyes = new TreeMap<String, Object>();
@@ -209,6 +210,7 @@ public class Extract {
         data.put("blockLighting", blockLighting.data());
         data.put("legacyBiomes", legacyBiomes.data());
         data.put("renames", renames.data());
+        data.put("legacyItems", legacyItems.data());
         data.put("blockCulling", blockCulling.data());
         data.put("dyes", dyes);
         write(Path.of(args[0]), data);
@@ -225,6 +227,7 @@ public class Extract {
             fixture.put("blockAppearance", appearance.fixtures());
             fixture.put("legacyBiomes", legacyBiomes.samples);
             fixture.put("renames", renames.samples);
+            fixture.put("legacyItems", legacyItems.fixtures());
             fixture.put("blockCulling", Map.of("blockCount", blocks.size(), "states", blockCulling.sampleStates, "pairs", blockCulling.samples));
             write(Path.of(args[1]), fixture);
         }
@@ -430,6 +433,261 @@ public class Extract {
             data.put("baseDataVersion", BASE_DATA_VERSION);
             data.putAll(kinds);
             return data;
+        }
+    }
+
+    private static final class LegacyItems {
+        // Numeric item stacks from before ItemIdFix (schema 102), before items had string IDs.
+        private static final int BASE_DATA_VERSION = 101;
+        // After EntityIdFix (schema 704): spawn eggs start here with modern entity IDs; see eggs().
+        private static final int EGG_DATA_VERSION = 705;
+        // The last schema before ItemStackTheFlatteningFix in which items have string IDs and damage variants (1.12.2).
+        private static final int NAMED_DATA_VERSION = 1343;
+        private static final int SPAWN_EGG = 383, POTION = 373;
+        // ItemIdFix predates most IDs added in 1.8-1.12, and its name for 350 is one that later fixes do not know.
+        private static final Map<Integer, String> ADDED_NAMES = addedNames();
+        private final int dataVersion;
+        private final Set<String> registered = new HashSet<>();
+        private final Map<String, String> items = new TreeMap<>(LegacyItems::compareKeys);
+        private final java.util.TreeSet<Integer> variants = new java.util.TreeSet<>();
+        private final java.util.TreeSet<Integer> durable = new java.util.TreeSet<>();
+        private final Map<String, String> fallbacks = new TreeMap<>(LegacyItems::compareKeys);
+        private final Map<String, String> potions = new TreeMap<>(LegacyItems::compareKeys);
+        private final Map<String, String> spawnEggs = new TreeMap<>(LegacyItems::compareKeys);
+        private final List<Object> stackSamples = new ArrayList<>();
+        private final List<Object> eggSamples = new ArrayList<>();
+
+        private LegacyItems(int dataVersion, boolean fixtures) throws Exception {
+            this.dataVersion = dataVersion;
+            for (Object key : registry("ITEM").keySet()) registered.add(key.toString());
+            Class<?> flattening = Class.forName("net.minecraft.util.datafix.fixes.ItemStackTheFlatteningFix");
+            var names = new TreeMap<Integer, String>();
+            for (var entry : ((Map<?, ?>) field("net.minecraft.util.datafix.fixes.ItemIdFix", "ITEM_NAMES")).entrySet()) names.put((Integer) entry.getKey(), (String) entry.getValue());
+            Map<?, ?> blockIds = (Map<?, ?>) field("net.minecraft.util.datafix.fixes.BlockStateData", "ID_BY_OLD_NAME");
+            for (var entry : ADDED_NAMES.entrySet()) {
+                int id = entry.getKey();
+                if (id < 256 && (!(blockIds.get(entry.getValue()) instanceof Integer state) || state >> 4 != id)) throw new IllegalStateException("Legacy block ID differs: " + entry);
+                if (names.put(id, entry.getValue()) != null && id != 350) throw new IllegalStateException("Legacy item ID already has a vanilla name: " + entry);
+            }
+            Map<?, ?> flattened = (Map<?, ?>) field(flattening.getName(), "MAP");
+            String[] potionNames = (String[]) field("net.minecraft.util.datafix.fixes.ItemPotionFix", "POTIONS");
+            for (var entry : names.entrySet()) {
+                int id = entry.getKey();
+                String name = entry.getValue();
+                if (id == SPAWN_EGG || id == POTION) continue;
+                // Blocks without an item form, such as flowing water, convert to unregistered IDs; vanilla drops those stacks.
+                String base = stack(id, 0).id;
+                if (!registered.contains(base) || base.equals("minecraft:air")) {
+                    if (ADDED_NAMES.containsKey(id)) throw new IllegalStateException("Legacy item name does not resolve: " + name);
+                    continue;
+                }
+                items.put(Integer.toString(id), base);
+                var damages = new java.util.TreeSet<Integer>();
+                for (Object key : flattened.keySet()) {
+                    String variant = (String) key;
+                    if (variant.startsWith(name + ".")) damages.add(Integer.parseInt(variant.substring(name.length() + 1)));
+                }
+                if (damages.isEmpty()) {
+                    // Other items keep a damage value only where the target version stores it as durability.
+                    Integer damage = stack(id, 15).damage;
+                    if (damage != null && damage == 15) durable.add(id);
+                    continue;
+                }
+                variants.add(id);
+                // Unlisted damage values use the fixer's fallback, which can differ from damage 0 (legacy beds).
+                String fallback = stack(id, Short.MAX_VALUE).id;
+                if (!fallback.equals(base) && registered.contains(fallback)) fallbacks.put(Integer.toString(id), fallback);
+                for (int damage : damages) {
+                    String result = stack(id, damage).id;
+                    if (damage != 0 && registered.contains(result) && !result.equals(fallbacks.getOrDefault(Integer.toString(id), base))) items.put(id + ":" + damage, result);
+                }
+            }
+            for (int damage = 0; damage < potionNames.length; damage++) {
+                var potion = stack(POTION, damage);
+                if (!potion.id.equals("minecraft:potion") || potion.potion == null) throw new IllegalStateException("Unexpected legacy potion conversion: " + damage);
+                potions.put(Integer.toString(damage), potion.potion);
+            }
+            eggs(fixtures);
+            if (fixtures) samples(names.keySet());
+        }
+
+        // Converting a numeric spawn egg from BASE_DATA_VERSION throws on some versions (observed on 1.16.5 and 1.20.1), so
+        // eggs compose the fixer's own tables: ItemSpawnEggFix's damage-to-entity names, EntityIdFix's modern names, then the
+        // fixer from EGG_DATA_VERSION. Fixtures compare this with the full conversion wherever that succeeds.
+        private void eggs(boolean fixtures) throws Exception {
+            String[] legacy = (String[]) field("net.minecraft.util.datafix.fixes.ItemSpawnEggFix", "ID_TO_ENTITY");
+            Map<?, ?> entityIds = (Map<?, ?>) field("net.minecraft.util.datafix.fixes.EntityIdFix", "ID_MAP");
+            for (int damage = 0; damage < legacy.length; damage++) {
+                // EntityHorseSplitFix renames EntityHorse to Horse before EntityIdFix runs.
+                String name = "EntityHorse".equals(legacy[damage]) ? "Horse" : legacy[damage];
+                String entity = name == null ? null : (String) entityIds.get(name);
+                Stack composed = null;
+                if (entity != null) {
+                    var tag = new JsonObject();
+                    var entityTag = new JsonObject();
+                    entityTag.addProperty("id", entity);
+                    tag.add("EntityTag", entityTag);
+                    var input = new JsonObject();
+                    input.addProperty("id", "minecraft:spawn_egg");
+                    input.addProperty("Count", (byte) 1);
+                    input.add("tag", tag);
+                    composed = convert(input, EGG_DATA_VERSION);
+                    // Eggs for entities without one convert to the fixer's default egg instead of <entity>_spawn_egg.
+                    if (composed.entity != null && composed.id.equals(composed.entity + "_spawn_egg")) {
+                        spawnEggs.put(Integer.toString(damage), registeredItem(composed.id));
+                    } else composed = null;
+                }
+                if (fixtures) {
+                    var sample = new LinkedHashMap<String, Object>();
+                    sample.put("damage", damage);
+                    sample.put("composed", composed == null ? null : composed.id);
+                    try {
+                        var result = stack(SPAWN_EGG, damage);
+                        sample.put("native", result.id);
+                        sample.put("nativeEntity", result.entity);
+                    } catch (RuntimeException failed) {
+                        sample.put("native", null);
+                    }
+                    eggSamples.add(sample);
+                }
+            }
+        }
+
+        private void samples(Collection<?> ids) throws Exception {
+            var inputs = new java.util.LinkedHashSet<List<Integer>>();
+            for (Object id : ids) {
+                if ((Integer) id == SPAWN_EGG) continue;
+                inputs.add(List.of((Integer) id, 0));
+                inputs.add(List.of((Integer) id, 15));
+                inputs.add(List.of((Integer) id, 100));
+            }
+            for (String key : items.keySet()) {
+                if (!key.contains(":")) continue;
+                inputs.add(List.of(Integer.parseInt(key.substring(0, key.indexOf(':'))), Integer.parseInt(key.substring(key.indexOf(':') + 1))));
+            }
+            for (int damage : new int[] {1, 16, 32, 64, 127, 128, 8193, 8229, 8261, 16385, 16421, 16453, 24577, 32767}) inputs.add(List.of(POTION, damage));
+            for (int unknown : new int[] {-1, 3000, 32767}) inputs.add(List.of(unknown, 0));
+            for (var input : inputs) {
+                var result = stack(input.get(0), input.get(1));
+                var sample = new LinkedHashMap<String, Object>();
+                sample.put("id", input.get(0));
+                sample.put("damage", input.get(1));
+                sample.put("nativeId", result.id);
+                sample.put("registered", registered.contains(result.id) && !result.id.equals("minecraft:air"));
+                sample.put("nativeDamage", result.damage);
+                sample.put("nativePotion", result.potion);
+                stackSamples.add(sample);
+            }
+        }
+
+        private String registeredItem(String id) {
+            if (!registered.contains(id)) throw new IllegalStateException("Unregistered legacy item target: " + id);
+            return id;
+        }
+
+        private static Map<Integer, String> addedNames() {
+            var names = new TreeMap<Integer, String>();
+            add(names, 165, "slime", "barrier", "iron_trapdoor", "prismarine", "sea_lantern");
+            add(names, 179, "red_sandstone", "red_sandstone_stairs");
+            add(names, 182, "stone_slab2", "spruce_fence_gate", "birch_fence_gate", "jungle_fence_gate", "dark_oak_fence_gate", "acacia_fence_gate",
+                "spruce_fence", "birch_fence", "jungle_fence", "dark_oak_fence", "acacia_fence");
+            add(names, 198, "end_rod", "chorus_plant", "chorus_flower", "purpur_block", "purpur_pillar", "purpur_stairs");
+            add(names, 205, "purpur_slab", "end_bricks");
+            add(names, 208, "grass_path");
+            add(names, 210, "repeating_command_block", "chain_command_block");
+            add(names, 213, "magma", "nether_wart_block", "red_nether_brick", "bone_block", "structure_void", "observer");
+            String[] colors = {"white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray", "silver", "cyan", "purple", "blue", "brown", "green", "red", "black"};
+            for (int color = 0; color < colors.length; color++) {
+                add(names, 219 + color, colors[color] + "_shulker_box");
+                add(names, 235 + color, colors[color] + "_glazed_terracotta");
+            }
+            add(names, 251, "concrete", "concrete_powder");
+            add(names, 255, "structure_block");
+            add(names, 350, "cooked_fish");
+            add(names, 409, "prismarine_shard", "prismarine_crystals", "rabbit", "cooked_rabbit", "rabbit_stew", "rabbit_foot", "rabbit_hide", "armor_stand");
+            add(names, 423, "mutton", "cooked_mutton", "banner", "end_crystal", "spruce_door", "birch_door", "jungle_door", "acacia_door", "dark_oak_door",
+                "chorus_fruit", "chorus_fruit_popped", "beetroot", "beetroot_seeds", "beetroot_soup", "dragon_breath", "splash_potion", "spectral_arrow",
+                "tipped_arrow", "lingering_potion", "shield", "elytra", "spruce_boat", "birch_boat", "jungle_boat", "acacia_boat", "dark_oak_boat",
+                "totem_of_undying", "shulker_shell");
+            add(names, 452, "iron_nugget", "knowledge_book");
+            return names;
+        }
+
+        private static void add(Map<Integer, String> names, int firstId, String... values) {
+            for (String value : values) names.put(firstId++, "minecraft:" + value);
+        }
+
+        private Stack stack(int id, int damage) {
+            var input = new JsonObject();
+            String name = ADDED_NAMES.get(id);
+            if (name == null) input.addProperty("id", (short) id);
+            else input.addProperty("id", name);
+            input.addProperty("Damage", (short) damage);
+            input.addProperty("Count", (byte) 1);
+            // ItemPotionFix skips stacks without a tag.
+            input.add("tag", new JsonObject());
+            return convert(input, name == null ? BASE_DATA_VERSION : NAMED_DATA_VERSION);
+        }
+
+        // Normalizes item stacks before and after the 1.20.5 component format.
+        private Stack convert(JsonObject input, int from) {
+            var output = DataFixers.getDataFixer().update(References.ITEM_STACK, new Dynamic<>(JsonOps.INSTANCE, input), from, dataVersion).getValue().getAsJsonObject();
+            var stack = new Stack();
+            stack.id = output.get("id").getAsString();
+            JsonObject components = output.has("components") ? output.getAsJsonObject("components") : null;
+            JsonObject tag = output.has("tag") ? output.getAsJsonObject("tag") : null;
+            if (components != null) {
+                if (components.has("minecraft:damage")) stack.damage = components.get("minecraft:damage").getAsInt();
+                if (components.has("minecraft:potion_contents")) {
+                    var contents = components.get("minecraft:potion_contents");
+                    stack.potion = contents.isJsonObject() ? contents.getAsJsonObject().get("potion").getAsString() : contents.getAsString();
+                }
+                if (components.has("minecraft:entity_data")) stack.entity = components.getAsJsonObject("minecraft:entity_data").get("id").getAsString();
+            } else if (tag != null) {
+                if (tag.has("Damage")) stack.damage = tag.get("Damage").getAsInt();
+                if (tag.has("Potion")) stack.potion = tag.get("Potion").getAsString();
+                if (tag.has("EntityTag")) stack.entity = tag.getAsJsonObject("EntityTag").get("id").getAsString();
+            }
+            if (output.has("Damage") && stack.damage == null) stack.damage = output.get("Damage").getAsInt();
+            if (stack.damage != null && stack.damage == 0) stack.damage = null;
+            return stack;
+        }
+
+        private static Object field(String owner, String name) throws Exception {
+            var field = Class.forName(owner).getDeclaredField(name);
+            field.setAccessible(true);
+            return field.get(null);
+        }
+
+        private static int compareKeys(String a, String b) {
+            String[] left = a.split(":"), right = b.split(":");
+            for (int i = 0; i < Math.max(left.length, right.length); i++) {
+                int x = i < left.length ? Integer.parseInt(left[i]) : -1, y = i < right.length ? Integer.parseInt(right[i]) : -1;
+                if (x != y) return Integer.compare(x, y);
+            }
+            return 0;
+        }
+
+        private Map<String, Object> data() {
+            var data = new LinkedHashMap<String, Object>();
+            data.put("format", "data-fixer-legacy-items");
+            data.put("baseDataVersion", BASE_DATA_VERSION);
+            data.put("items", items);
+            data.put("variants", new ArrayList<>(variants));
+            data.put("durable", new ArrayList<>(durable));
+            data.put("fallbacks", fallbacks);
+            data.put("potions", potions);
+            data.put("spawnEggs", spawnEggs);
+            return data;
+        }
+
+        private Map<String, Object> fixtures() {
+            return Map.of("stacks", stackSamples, "spawnEggs", eggSamples);
+        }
+
+        private static final class Stack {
+            String id, potion, entity;
+            Integer damage;
         }
     }
 
