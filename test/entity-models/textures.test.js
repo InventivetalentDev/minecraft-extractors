@@ -53,6 +53,16 @@ test('explicit overrides take the moved and baby assets of a later release', asy
   assert.equal(versionTexture(records[1].layers.main.textureLocation, true, entries), 'minecraft:textures/entity/cat/cat_black_baby.png');
 });
 
+test('mobs whose renderer picks the texture at runtime have a default texture', async () => {
+  const records = ['frog', 'polar_bear', 'polar_bear_baby', 'villager_no_hat', 'zombie_villager_no_hat'].map(model);
+  await addTextures(records, { validate: false });
+  assert.deepEqual(records.map(record => record.layers.main.textureLocation), [
+    'frog/temperate_frog', 'bear/polarbear', 'bear/polarbear', 'villager/villager', 'zombie_villager/zombie_villager',
+  ].map(name => `minecraft:textures/entity/${name}.png`));
+  const frog = 'minecraft:textures/entity/frog/frog_temperate.png';
+  assert.equal(versionTexture(records[0].layers.main.textureLocation, false, new Set([frog])), frog);
+});
+
 test('renderer textures apply before overrides', async () => {
   const records = [model('player_head'), model('zombie_head')];
   const steve = 'minecraft:textures/entity/player/slim/steve.png';

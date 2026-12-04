@@ -85,6 +85,8 @@ public class LegacyModels {
             addRenderer(models, "minecraft:" + entry.getKey(), renderer);
         }
         addRenderer(models, "minecraft:shulker_box", new ShulkerBoxBlockEntityRenderer(new ShulkerEntityModel<>(), null));
+        // Only the item renderer draws the shield.
+        addRenderer(models, "minecraft:shield", new net.minecraft.client.render.entity.model.ShieldEntityModel());
         Class<?> skullRenderer = Class.forName("net.minecraft.client.render.block.entity.SkullBlockEntityRenderer");
         Field skullModels = skullRenderer.getDeclaredField("MODELS");
         skullModels.setAccessible(true);
@@ -189,7 +191,9 @@ public class LegacyModels {
             if (!layer.parts.isEmpty()) layers.put(name, namedLayer(layer));
         }
         models.put(id, layers);
+        // These renderers hold one model per size and draw one of them.
         if (id.equals("minecraft:tropical_fish") || id.equals("minecraft:pufferfish")) {
+            models.remove(id);
             for (Object model : main.models) {
                 String type = model.getClass().getSimpleName();
                 String size = type.startsWith("Small") ? "small" : type.startsWith("Medium") ? "medium" : "big";

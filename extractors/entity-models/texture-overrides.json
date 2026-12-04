@@ -34,6 +34,7 @@
   "enchanting_table": "minecraft:textures/entity/enchanting_table_book.png",
   "ender_chest": "minecraft:textures/entity/chest/ender.png",
   "ender_dragon": "minecraft:textures/entity/enderdragon/dragon.png",
+  "frog": "minecraft:textures/entity/frog/temperate_frog.png",
   "giant": "minecraft:textures/entity/zombie/zombie.png",
   "horse": "minecraft:textures/entity/horse/horse_brown.png",
   "horse_armor": null,
@@ -55,6 +56,7 @@
   "piglin_head": "minecraft:textures/entity/piglin/piglin.png",
   "player": null,
   "player_slim": null,
+  "polar_bear": "minecraft:textures/entity/bear/polarbear.png",
   "rabbit": "minecraft:textures/entity/rabbit/brown.png",
   "shield": null,
   "shulker": "minecraft:textures/entity/shulker/shulker.png",
@@ -77,6 +79,7 @@
     "pattern": "minecraft:textures/entity/fish/tropical_a_pattern_1.png"
   },
   "turtle": "minecraft:textures/entity/turtle/big_sea_turtle.png",
+  "villager_no_hat": "minecraft:textures/entity/villager/villager.png",
   "wall_banner": {
     "flag": "minecraft:textures/entity/banner_base.png",
     "main": "minecraft:textures/entity/banner_base.png"
@@ -86,5 +89,6 @@
   "wolf_armor": null,
   "wolf_baby_armor": null,
   "zombie_head": "minecraft:textures/entity/zombie/zombie.png",
-  "zombie_horse": "minecraft:textures/entity/horse/horse_zombie.png"
+  "zombie_horse": "minecraft:textures/entity/horse/horse_zombie.png",
+  "zombie_villager_no_hat": "minecraft:textures/entity/zombie_villager/zombie_villager.png"
 }
