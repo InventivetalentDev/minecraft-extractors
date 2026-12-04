@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { validateTransform } from './transform.js';
 
 const ID = /^[a-z0-9_.-]+:[a-z0-9_./-]+$/;
 const TEXTURE = /^[a-z0-9_.-]+:textures\/[a-z0-9_./-]+\.png$/;
@@ -14,9 +15,14 @@ function keys(value, required, optional = []) {
   for (const key of Object.keys(value)) if (!required.includes(key) && !optional.includes(key)) throw new Error(`Unexpected ${key}`);
 }
 
-function validateTranslation(translation) {
-  if (!Array.isArray(translation) || translation.length !== 3 || translation.some(number => !Number.isFinite(number)) || translation.every(number => number === 0)) {
-    throw new Error('Invalid translation');
+function validatePose(pose) {
+  plain(pose);
+  if (Object.keys(pose).length === 0) throw new Error('Omit empty pose');
+  for (const value of Object.values(pose)) {
+    keys(value, ['offset', 'rotation']);
+    for (const vector of [value.offset, value.rotation]) {
+      if (!Array.isArray(vector) || vector.length !== 3 || vector.some(number => !Number.isFinite(number))) throw new Error('Invalid pose');
+    }
   }
 }
 
@@ -24,13 +30,14 @@ function validateEntry(entry) {
   keys(entry, ['parts'], ['rotation', 'translation']);
   if (!Array.isArray(entry.parts) || entry.parts.length === 0) throw new Error('Expected at least one part');
   for (const part of entry.parts) {
-    keys(part, ['model'], ['layer', 'textureLocation', 'translation', 'when']);
+    keys(part, ['model'], ['layer', 'pose', 'textureLocation', 'transform', 'when']);
     if (typeof part.model !== 'string' || !ID.test(part.model)) throw new Error(`Invalid model: ${part.model}`);
     if (Object.hasOwn(part, 'layer') && (typeof part.layer !== 'string' || !part.layer || part.layer === 'main')) throw new Error('Omit the main layer');
     if (Object.hasOwn(part, 'textureLocation') && (typeof part.textureLocation !== 'string' || !TEXTURE.test(part.textureLocation))) {
       throw new Error(`Invalid texture location: ${part.textureLocation}`);
     }
-    if (Object.hasOwn(part, 'translation')) validateTranslation(part.translation);
+    if (Object.hasOwn(part, 'transform')) validateTransform(part.transform);
+    if (Object.hasOwn(part, 'pose')) validatePose(part.pose);
     if (Object.hasOwn(part, 'when')) {
       plain(part.when);
       const conditions = Object.entries(part.when);
@@ -55,7 +62,12 @@ function validateEntry(entry) {
       }
     }
   }
-  if (Object.hasOwn(entry, 'translation')) validateTranslation(entry.translation);
+  if (Object.hasOwn(entry, 'translation')) {
+    const translation = entry.translation;
+    if (!Array.isArray(translation) || translation.length !== 3 || translation.some(number => !Number.isFinite(number)) || translation.every(number => number === 0)) {
+      throw new Error('Invalid translation');
+    }
+  }
 }
 
 export function validateBlocks(index) {
@@ -77,6 +89,15 @@ function fill(template, values) {
     if (typeof value !== 'string') throw new Error(`Unknown placeholder ${match}`);
     return value;
   });
+}
+
+function named(data, kind, name) {
+  if (!data[kind][name]) throw new Error(`Unknown ${kind.slice(0, -1)}: ${name}`);
+  return data[kind][name];
+}
+
+function partNames(part) {
+  return Object.entries(part.children).flatMap(([name, child]) => [name, ...partNames(child)]);
 }
 
 // Expands the reviewed block families into the index for one version: parts whose model or layer is not in
@@ -106,15 +127,19 @@ export function expandBlocks(data, records, blockIds, textures) {
           const texture = candidates.find(location => textures?.has(location)) ?? candidates[0];
           if (texture !== layer.textureLocation) part.textureLocation = texture;
         }
-        if (source.translation) part.translation = source.translation;
+        if (source.transform) part.transform = named(data, 'transforms', source.transform);
+        if (source.pose) {
+          part.pose = named(data, 'poses', source.pose);
+          const names = partNames(layer.root);
+          for (const name of Object.keys(part.pose)) if (!names.includes(name)) throw new Error(`${part.model} has no part ${name}`);
+        }
         if (source.when) part.when = source.when;
         parts.push(part);
       }
       if (parts.length === 0) continue;
       const entry = { parts };
       if (family.rotation) {
-        if (!data.rotations[family.rotation]) throw new Error(`Unknown rotation: ${family.rotation}`);
-        entry.rotation = data.rotations[family.rotation];
+        entry.rotation = named(data, 'rotations', family.rotation);
       }
       if (family.translation) entry.translation = family.translation;
       index[block] = entry;
