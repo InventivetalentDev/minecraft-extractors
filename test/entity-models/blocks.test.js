@@ -5,17 +5,19 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { blockTextureRecords, expandBlocks, loadBlockFamilies, validateBlocks } from '../../extractors/entity-models/blocks.js';
+import { blockTextureRecords, expandBlocks, listTextures, loadBlockFamilies, validateBlocks } from '../../extractors/entity-models/blocks.js';
 import { writeDataset } from '../../extractors/entity-models/lib.js';
 
-function model(name, layers = { main: undefined }) {
+const pose = { offset: [0, 0, 0], rotation: [0, 0, 0] };
+
+function model(name, layers = { main: undefined }, parts = []) {
   return {
     id: `minecraft:${name}`,
     transform: [],
     layers: Object.fromEntries(Object.entries(layers).map(([layer, texture]) => [layer, {
       texture: [64, 64],
       ...(texture ? { textureLocation: `minecraft:textures/entity/${texture}.png` } : {}),
-      root: { pose: { offset: [0, 0, 0], rotation: [0, 0, 0] }, cubes: [], children: {} },
+      root: { pose, cubes: [], children: Object.fromEntries(parts.map(part => [part, { pose, cubes: [], children: {} }])) },
     }])),
   };
 }
@@ -29,6 +31,10 @@ const records = [
   model('skeleton_skull', { main: 'skeleton/skeleton' }),
   model('standing_banner', { main: 'banner_base', flag: 'banner_base' }),
   model('sign/standing/oak', { main: 'signs/oak' }),
+  model('copper_golem', { main: 'copper_golem/copper_golem', eyes: 'copper_golem/copper_golem_eyes' }),
+  model('copper_golem_star'),
+  model('shulker_box', { main: 'shulker/shulker' }),
+  model('book', { main: 'enchanting_table_book' }, ['left_lid', 'right_lid', 'left_pages', 'right_pages', 'flip_page1', 'flip_page2']),
 ];
 const facing = { property: 'facing', degrees: { south: 0, west: 270, north: 180, east: 90 } };
 
@@ -56,8 +62,41 @@ test('block families expand to parts, textures and rotations', async () => {
     translation: [0, 4, 4],
   });
   assert.deepEqual(index['minecraft:white_banner'].parts, [{ model: 'minecraft:standing_banner' }, { model: 'minecraft:standing_banner', layer: 'flag' }]);
+  assert.deepEqual(index['minecraft:waxed_exposed_copper_golem_statue'], {
+    parts: [
+      { model: 'minecraft:copper_golem', textureLocation: 'minecraft:textures/entity/copper_golem/exposed_copper_golem.png',
+        transform: [{ translate: [8, 0, 8] }, { rotate: [0, 3.1415927, 3.1415927] }, { translate: [0, -24, 0] }], when: { copper_golem_pose: 'standing' } },
+      { model: 'minecraft:copper_golem_star', textureLocation: 'minecraft:textures/entity/copper_golem/exposed_copper_golem.png', when: { copper_golem_pose: 'star' } },
+    ],
+    rotation: facing,
+  });
+  const renamed = expandBlocks(await loadBlockFamilies(), records, undefined,
+    listTextures(['assets/minecraft/textures/entity/copper_golem/copper_golem_exposed.png', 'assets/minecraft/blockstates/chest.json']));
+  assert.equal(renamed['minecraft:exposed_copper_golem_statue'].parts[0].textureLocation, 'minecraft:textures/entity/copper_golem/copper_golem_exposed.png');
   assert.deepEqual(blockTextureRecords({ 'minecraft:blue_bed': index['minecraft:blue_bed'] })[0].layers['part 0'].textureLocation,
     'minecraft:textures/entity/bed/blue.png');
+});
+
+test('parts carry the transform and pose that the block state selects', async () => {
+  const data = await loadBlockFamilies();
+  const index = expandBlocks(data, records);
+  const shulker = index['minecraft:red_shulker_box'].parts;
+  assert.deepEqual(shulker.map(part => part.when.facing), ['up|undefined', 'down', 'north', 'south', 'west', 'east']);
+  assert.deepEqual(shulker[0], { model: 'minecraft:shulker_box', textureLocation: 'minecraft:textures/entity/shulker/shulker_red.png', when: { facing: 'up|undefined' } });
+  assert.deepEqual(shulker[2].transform, [{ translate: [8, 8, 8] }, { scale: [0.9995, 0.9995, 0.9995] },
+    { rotate: [1.5707964, 0, 0] }, { rotate: [0, 0, 3.1415927] }, { scale: [1, -1, -1] }, { translate: [0, -16, 0] }]);
+  assert.deepEqual(index['minecraft:enchanting_table'], {
+    parts: [{ model: 'minecraft:book', pose: { left_lid: { offset: [0, 0, -1], rotation: [0, 3.1415927, 0] } } }],
+  });
+  const [book] = index['minecraft:lectern'].parts;
+  assert.deepEqual([book.when, book.transform[0], book.pose.flip_page2], [
+    { has_book: 'true' }, { translate: [8, 17, 8] }, { offset: [0.9974911, 0, 0], rotation: [0, -1.2, 0] },
+  ]);
+  const family = (part, extra) => ({ ...data, families: [{ block: 'lectern', parts: [{ model: 'book', ...part }], ...extra }] });
+  assert.throws(() => expandBlocks(family({ transform: 'missing' }), records), /Unknown transform: missing/);
+  const raised = expandBlocks({ ...family({ pose: 'raised' }), poses: { raised: { root: pose } } }, records);
+  assert.deepEqual(raised['minecraft:lectern'].parts[0].pose, { root: pose });
+  assert.throws(() => expandBlocks({ ...family({ pose: 'lid' }), poses: { lid: { lid: pose } } }, records), /minecraft:book has no part lid/);
 });
 
 test('families without a model or a block in the version produce no entries', async () => {
@@ -80,6 +119,9 @@ test('block index validation rejects malformed entries', () => {
     index => { index['minecraft:chest'].parts[0].textureLocation = 'minecraft:entity/chest.png'; },
     index => { index['minecraft:chest'].parts[0].when = { type: true }; },
     index => { index['minecraft:chest'].parts[0].extra = 1; },
+    index => { index['minecraft:chest'].parts[0].transform = [{ translate: [8, 0] }]; },
+    index => { index['minecraft:chest'].parts[0].pose = {}; },
+    index => { index['minecraft:chest'].parts[0].pose = { lid: { offset: [0, 0, 0] } }; },
     index => { index['minecraft:chest'].rotation.step = -22.5; },
     index => { index['minecraft:chest'].rotation.degrees.south = 360; },
     index => { index['minecraft:chest'].translation = [0, 0, 0]; },

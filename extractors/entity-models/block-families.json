@@ -4,10 +4,10 @@
     "wood": ["oak", "spruce", "birch", "acacia", "cherry", "jungle", "dark_oak", "pale_oak", "crimson", "warped", "mangrove", "bamboo"],
     "wax": ["", "waxed_"],
     "copper": [
-      { "block": "", "texture": "copper" },
-      { "block": "exposed_", "texture": "copper_exposed" },
-      { "block": "weathered_", "texture": "copper_weathered" },
-      { "block": "oxidized_", "texture": "copper_oxidized" }
+      { "block": "", "texture": "copper", "statue": "copper_golem" },
+      { "block": "exposed_", "texture": "copper_exposed", "statue": "copper_golem_exposed" },
+      { "block": "weathered_", "texture": "copper_weathered", "statue": "copper_golem_weathered" },
+      { "block": "oxidized_", "texture": "copper_oxidized", "statue": "copper_golem_oxidized" }
     ],
     "skull": [
       { "floor": "skeleton_skull", "wall": "skeleton_wall_skull", "model": "skeleton_skull" },
@@ -22,7 +22,30 @@
   "rotations": {
     "facing": { "property": "facing", "degrees": { "south": 0, "west": 270, "north": 180, "east": 90 } },
     "segment": { "property": "rotation", "step": -22.5 },
-    "wallSkull": { "property": "facing", "degrees": { "north": 0, "east": 270, "south": 180, "west": 90 } }
+    "wallSkull": { "property": "facing", "degrees": { "north": 0, "east": 270, "south": 180, "west": 90 } },
+    "lectern": { "property": "facing", "degrees": { "south": 270, "west": 180, "north": 90, "east": 0 } }
+  },
+  "transforms": {
+    "shulkerDown": [{ "translate": [8, 8, 8] }, { "scale": [0.9995, 0.9995, 0.9995] }, { "rotate": [3.1415927, 0, 0] }, { "scale": [1, -1, -1] }, { "translate": [0, -16, 0] }],
+    "shulkerNorth": [{ "translate": [8, 8, 8] }, { "scale": [0.9995, 0.9995, 0.9995] }, { "rotate": [1.5707964, 0, 0] }, { "rotate": [0, 0, 3.1415927] }, { "scale": [1, -1, -1] }, { "translate": [0, -16, 0] }],
+    "shulkerSouth": [{ "translate": [8, 8, 8] }, { "scale": [0.9995, 0.9995, 0.9995] }, { "rotate": [1.5707964, 0, 0] }, { "scale": [1, -1, -1] }, { "translate": [0, -16, 0] }],
+    "shulkerWest": [{ "translate": [8, 8, 8] }, { "scale": [0.9995, 0.9995, 0.9995] }, { "rotate": [1.5707964, 0, 0] }, { "rotate": [0, 0, 1.5707964] }, { "scale": [1, -1, -1] }, { "translate": [0, -16, 0] }],
+    "shulkerEast": [{ "translate": [8, 8, 8] }, { "scale": [0.9995, 0.9995, 0.9995] }, { "rotate": [1.5707964, 0, 0] }, { "rotate": [0, 0, -1.5707964] }, { "scale": [1, -1, -1] }, { "translate": [0, -16, 0] }],
+    "lecternBook": [{ "translate": [8, 17, 8] }, { "rotate": [0, 0, 1.1780972] }, { "translate": [0, -2, 0] }],
+    "standingStatue": [{ "translate": [8, 0, 8] }, { "rotate": [0, 3.1415927, 3.1415927] }, { "translate": [0, -24, 0] }]
+  },
+  "poses": {
+    "closedBook": {
+      "left_lid": { "offset": [0, 0, -1], "rotation": [0, 3.1415927, 0] }
+    },
+    "openBook": {
+      "left_lid": { "offset": [0, 0, -1], "rotation": [0, 4.6415927, 0] },
+      "right_lid": { "offset": [0, 0, 1], "rotation": [0, -1.5, 0] },
+      "left_pages": { "offset": [0.9974911, 0, 0], "rotation": [0, 1.5, 0] },
+      "right_pages": { "offset": [0.9974911, 0, 0], "rotation": [0, -1.5, 0] },
+      "flip_page1": { "offset": [0.9974911, 0, 0], "rotation": [0, 1.2, 0] },
+      "flip_page2": { "offset": [0.9974911, 0, 0], "rotation": [0, -1.2, 0] }
+    }
   },
   "families": [
     {
@@ -63,15 +86,29 @@
       "rotation": "facing"
     },
     {
-      "note": "ShulkerBoxRenderer: Sheets.DEFAULT_SHULKER_TEXTURE_LOCATION entity/shulker/shulker; FACING uses Direction.getRotation(), not a Y rotation, so only the facing=up pose is described",
+      "note": "ShulkerBoxRenderer: Sheets.DEFAULT_SHULKER_TEXTURE_LOCATION entity/shulker/shulker; the model's own transform is facing=up, which also applies to a state without facing; the other directions put Direction.getRotation() after its scale(0.9995)",
       "block": "shulker_box",
-      "parts": [{ "model": "shulker_box", "texture": "shulker/shulker" }]
+      "parts": [
+        { "model": "shulker_box", "texture": "shulker/shulker", "when": { "facing": "up|undefined" } },
+        { "model": "shulker_box", "texture": "shulker/shulker", "transform": "shulkerDown", "when": { "facing": "down" } },
+        { "model": "shulker_box", "texture": "shulker/shulker", "transform": "shulkerNorth", "when": { "facing": "north" } },
+        { "model": "shulker_box", "texture": "shulker/shulker", "transform": "shulkerSouth", "when": { "facing": "south" } },
+        { "model": "shulker_box", "texture": "shulker/shulker", "transform": "shulkerWest", "when": { "facing": "west" } },
+        { "model": "shulker_box", "texture": "shulker/shulker", "transform": "shulkerEast", "when": { "facing": "east" } }
+      ]
     },
     {
-      "note": "ShulkerBoxRenderer: Sheets.getShulkerBoxMaterial entity/shulker/shulker_<color>; rotation as shulker_box",
+      "note": "ShulkerBoxRenderer: Sheets.getShulkerBoxMaterial entity/shulker/shulker_<color>; transforms as shulker_box",
       "each": ["color"],
       "block": "{color}_shulker_box",
-      "parts": [{ "model": "shulker_box", "texture": "shulker/shulker_{color}" }]
+      "parts": [
+        { "model": "shulker_box", "texture": "shulker/shulker_{color}", "when": { "facing": "up|undefined" } },
+        { "model": "shulker_box", "texture": "shulker/shulker_{color}", "transform": "shulkerDown", "when": { "facing": "down" } },
+        { "model": "shulker_box", "texture": "shulker/shulker_{color}", "transform": "shulkerNorth", "when": { "facing": "north" } },
+        { "model": "shulker_box", "texture": "shulker/shulker_{color}", "transform": "shulkerSouth", "when": { "facing": "south" } },
+        { "model": "shulker_box", "texture": "shulker/shulker_{color}", "transform": "shulkerWest", "when": { "facing": "west" } },
+        { "model": "shulker_box", "texture": "shulker/shulker_{color}", "transform": "shulkerEast", "when": { "facing": "east" } }
+      ]
     },
     {
       "note": "BedRenderer: model by PART, Sheets.getBedMaterial entity/bed/<color>; ZP(180 + FACING.toYRot()) after XP(90) equals YP(-toYRot) about the block centre on top of the constant 180",
@@ -158,6 +195,35 @@
       "block": "decorated_pot",
       "parts": [{ "model": "decorated_pot_base" }, { "model": "decorated_pot_sides" }],
       "rotation": "facing"
+    },
+    {
+      "note": "CopperGolemStatueBlockRenderer: model by COPPER_GOLEM_POSE, CopperGolemOxidationLevels texture by WeatherState, renamed from exposed_copper_golem to copper_golem_exposed in 26.1; setupAnim root yRot = FACING.getOpposite(), zRot = pi, y = 0. The standing pose uses the mob's model, whose root sits 24 units down, so its transform is that of the other poses plus setupAnim's y = 0",
+      "each": ["wax", "copper"],
+      "block": "{wax}{copper.block}copper_golem_statue",
+      "parts": [
+        { "model": "copper_golem", "texture": ["copper_golem/{copper.block}copper_golem", "copper_golem/{copper.statue}"], "transform": "standingStatue", "when": { "copper_golem_pose": "standing" } },
+        { "model": "copper_golem_sitting", "texture": ["copper_golem/{copper.block}copper_golem", "copper_golem/{copper.statue}"], "when": { "copper_golem_pose": "sitting" } },
+        { "model": "copper_golem_running", "texture": ["copper_golem/{copper.block}copper_golem", "copper_golem/{copper.statue}"], "when": { "copper_golem_pose": "running" } },
+        { "model": "copper_golem_star", "texture": ["copper_golem/{copper.block}copper_golem", "copper_golem/{copper.statue}"], "when": { "copper_golem_pose": "star" } }
+      ],
+      "rotation": "facing"
+    },
+    {
+      "note": "EnchantTableRenderer: BookModel.setupAnim with open = 0, the pose without a nearby player; the model's transform is the renderer's at time and rot 0. Legacy versions have one model per block instead of book",
+      "block": "enchanting_table",
+      "parts": [
+        { "model": "book", "pose": "closedBook" },
+        { "model": "enchanting_table", "pose": "closedBook" }
+      ]
+    },
+    {
+      "note": "LecternRenderer: drawn when HAS_BOOK; translate(0.5, 1.0625, 0.5), YP(-FACING.getClockWise().toYRot()), ZP(67.5), translate(0, -0.125, 0); BookModel.setupAnim(0, 0.1, 0.9, 1.2) opens by 1.5. The legacy lectern model already has this transform and pose",
+      "block": "lectern",
+      "parts": [
+        { "model": "book", "transform": "lecternBook", "pose": "openBook", "when": { "has_book": "true" } },
+        { "model": "lectern", "when": { "has_book": "true" } }
+      ],
+      "rotation": "lectern"
     }
   ]
 }

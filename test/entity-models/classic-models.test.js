@@ -82,7 +82,8 @@ test('legacy block indexes use textures assigned after their geometry aliases ex
   assert.deepEqual(get('double_chest_left').layers.main.root.children.lid.pose.offset, [1, 2, 3]);
   assert.deepEqual(get('double_chest_right').layers.main.root.children.lid.pose.offset, [4, 5, 6]);
   const blocks = expandBlocks(families, records, blockIds);
-  assert.deepEqual(blocks['minecraft:shulker_box'].parts, [{ model: 'minecraft:shulker_box', layer: 'shell' }]);
+  assert.deepEqual(blocks['minecraft:shulker_box'].parts[0], { model: 'minecraft:shulker_box', layer: 'shell', when: { facing: 'up|undefined' } });
+  assert.ok(blocks['minecraft:shulker_box'].parts.every(part => part.layer === 'shell'));
   assert.deepEqual(blocks['minecraft:oak_sign'].parts, [{ model: 'minecraft:sign/standing/oak' }]);
   const singleChest = blocks['minecraft:chest'].parts.find(part => part.layer === 'single');
   assert.equal(singleChest.model, 'minecraft:chest');
