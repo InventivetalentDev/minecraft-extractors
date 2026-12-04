@@ -6,6 +6,7 @@ const RENAMED_26 = {
   'spider_eyes': 'spider/spider_eyes',
   'cat/black': 'cat/cat_black',
   'cow/red_mooshroom': 'cow/mooshroom_red',
+  'frog/temperate_frog': 'frog/frog_temperate',
   'llama/creamy': 'llama/llama_creamy',
   'rabbit/brown': 'rabbit/rabbit_brown',
   'turtle/big_sea_turtle': 'turtle/turtle',
