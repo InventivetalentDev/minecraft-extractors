@@ -130,7 +130,7 @@ export function expandBlocks(data, records, blockIds, textures) {
         if (source.transform) part.transform = named(data, 'transforms', source.transform);
         if (source.pose) {
           part.pose = named(data, 'poses', source.pose);
-          const names = partNames(layer.root);
+          const names = ['root', ...partNames(layer.root)];
           for (const name of Object.keys(part.pose)) if (!names.includes(name)) throw new Error(`${part.model} has no part ${name}`);
         }
         if (source.when) part.when = source.when;

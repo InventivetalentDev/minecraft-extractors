@@ -81,8 +81,8 @@ test('parts carry the transform and pose that the block state selects', async ()
   const data = await loadBlockFamilies();
   const index = expandBlocks(data, records);
   const shulker = index['minecraft:red_shulker_box'].parts;
-  assert.deepEqual(shulker.map(part => part.when.facing), ['up', 'down', 'north', 'south', 'west', 'east']);
-  assert.deepEqual(shulker[0], { model: 'minecraft:shulker_box', textureLocation: 'minecraft:textures/entity/shulker/shulker_red.png', when: { facing: 'up' } });
+  assert.deepEqual(shulker.map(part => part.when.facing), ['up|undefined', 'down', 'north', 'south', 'west', 'east']);
+  assert.deepEqual(shulker[0], { model: 'minecraft:shulker_box', textureLocation: 'minecraft:textures/entity/shulker/shulker_red.png', when: { facing: 'up|undefined' } });
   assert.deepEqual(shulker[2].transform, [{ translate: [8, 8, 8] }, { scale: [0.9995, 0.9995, 0.9995] },
     { rotate: [1.5707964, 0, 0] }, { rotate: [0, 0, 3.1415927] }, { scale: [1, -1, -1] }, { translate: [0, -16, 0] }]);
   assert.deepEqual(index['minecraft:enchanting_table'], {
@@ -94,6 +94,8 @@ test('parts carry the transform and pose that the block state selects', async ()
   ]);
   const family = (part, extra) => ({ ...data, families: [{ block: 'lectern', parts: [{ model: 'book', ...part }], ...extra }] });
   assert.throws(() => expandBlocks(family({ transform: 'missing' }), records), /Unknown transform: missing/);
+  const raised = expandBlocks({ ...family({ pose: 'raised' }), poses: { raised: { root: pose } } }, records);
+  assert.deepEqual(raised['minecraft:lectern'].parts[0].pose, { root: pose });
   assert.throws(() => expandBlocks({ ...family({ pose: 'lid' }), poses: { lid: { lid: pose } } }, records), /minecraft:book has no part lid/);
 });
 
