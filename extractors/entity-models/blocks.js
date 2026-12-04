@@ -14,16 +14,23 @@ function keys(value, required, optional = []) {
   for (const key of Object.keys(value)) if (!required.includes(key) && !optional.includes(key)) throw new Error(`Unexpected ${key}`);
 }
 
+function validateTranslation(translation) {
+  if (!Array.isArray(translation) || translation.length !== 3 || translation.some(number => !Number.isFinite(number)) || translation.every(number => number === 0)) {
+    throw new Error('Invalid translation');
+  }
+}
+
 function validateEntry(entry) {
   keys(entry, ['parts'], ['rotation', 'translation']);
   if (!Array.isArray(entry.parts) || entry.parts.length === 0) throw new Error('Expected at least one part');
   for (const part of entry.parts) {
-    keys(part, ['model'], ['layer', 'textureLocation', 'when']);
+    keys(part, ['model'], ['layer', 'textureLocation', 'translation', 'when']);
     if (typeof part.model !== 'string' || !ID.test(part.model)) throw new Error(`Invalid model: ${part.model}`);
     if (Object.hasOwn(part, 'layer') && (typeof part.layer !== 'string' || !part.layer || part.layer === 'main')) throw new Error('Omit the main layer');
     if (Object.hasOwn(part, 'textureLocation') && (typeof part.textureLocation !== 'string' || !TEXTURE.test(part.textureLocation))) {
       throw new Error(`Invalid texture location: ${part.textureLocation}`);
     }
+    if (Object.hasOwn(part, 'translation')) validateTranslation(part.translation);
     if (Object.hasOwn(part, 'when')) {
       plain(part.when);
       const conditions = Object.entries(part.when);
@@ -48,12 +55,7 @@ function validateEntry(entry) {
       }
     }
   }
-  if (Object.hasOwn(entry, 'translation')) {
-    const translation = entry.translation;
-    if (!Array.isArray(translation) || translation.length !== 3 || translation.some(number => !Number.isFinite(number)) || translation.every(number => number === 0)) {
-      throw new Error('Invalid translation');
-    }
-  }
+  if (Object.hasOwn(entry, 'translation')) validateTranslation(entry.translation);
 }
 
 export function validateBlocks(index) {
@@ -79,7 +81,8 @@ function fill(template, values) {
 
 // Expands the reviewed block families into the index for one version: parts whose model or layer is not in
 // `records` are dropped, as are blocks outside `blockIds` (when given) and blocks left without parts.
-export function expandBlocks(data, records, blockIds) {
+// A part that lists several textures uses the first one in `textures`, because versions name some files differently.
+export function expandBlocks(data, records, blockIds, textures) {
   const models = new Map(records.map(model => [model.id, model.layers]));
   const index = {};
   for (const family of data.families) {
@@ -99,9 +102,11 @@ export function expandBlocks(data, records, blockIds) {
         if (!layer) continue;
         if (source.layer) part.layer = source.layer;
         if (source.texture) {
-          const texture = `minecraft:textures/entity/${fill(source.texture, values)}.png`;
+          const candidates = [source.texture].flat().map(name => `minecraft:textures/entity/${fill(name, values)}.png`);
+          const texture = candidates.find(location => textures?.has(location)) ?? candidates[0];
           if (texture !== layer.textureLocation) part.textureLocation = texture;
         }
+        if (source.translation) part.translation = source.translation;
         if (source.when) part.when = source.when;
         parts.push(part);
       }
@@ -128,6 +133,14 @@ export function blockTextureRecords(index) {
 
 export async function loadBlockFamilies() {
   return JSON.parse(await readFile(new URL('./block-families.json', import.meta.url), 'utf8'));
+}
+
+// Texture locations of a version, taken from its client jar entries.
+export function listTextures(entries) {
+  return new Set(entries.flatMap(entry => {
+    const match = /^assets\/minecraft\/(textures\/.+\.png)$/.exec(entry);
+    return match ? [`minecraft:${match[1]}`] : [];
+  }));
 }
 
 // Block IDs of a version, taken from the blockstate files among its client jar entries.

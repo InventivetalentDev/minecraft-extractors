@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMain } from '../../lib/identity.js';
 import { stableStringify, writeDataset } from './lib.js';
-import { blockTextureRecords, expandBlocks, listBlockIds, loadBlockFamilies } from './blocks.js';
+import { blockTextureRecords, expandBlocks, listBlockIds, listTextures, loadBlockFamilies } from './blocks.js';
 import { addTextures, validateTextures } from './textures.js';
 import { applyTransforms } from './transform.js';
 import { applyPasses } from './passes.js';
@@ -56,7 +56,7 @@ export async function extract(version, output, options = {}) {
     console.log(`Resolving Minecraft ${entry.id} textures...`);
     const textures = await addTextures(records, { jar: remapped, entries, modelLayers, rendererTextures, version: entry.id, cache, offline });
     await applyPasses(records, entry.id, { cache, offline, textureEntries: textures.textureEntries });
-    const blocks = expandBlocks(await loadBlockFamilies(), records, listBlockIds(entries));
+    const blocks = expandBlocks(await loadBlockFamilies(), records, listBlockIds(entries), listTextures(entries));
     await validateTextures(blockTextureRecords(blocks), entry.id, new Map(), { cache, offline });
     await run(java, ['-Djava.awt.headless=true', '--class-path', [remapped, ...libraries].join(path.delimiter),
       fileURLToPath(new URL('./Animations.java', import.meta.url)), extracted], { cwd: directory });

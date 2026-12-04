@@ -4,10 +4,10 @@
     "wood": ["oak", "spruce", "birch", "acacia", "cherry", "jungle", "dark_oak", "pale_oak", "crimson", "warped", "mangrove", "bamboo"],
     "wax": ["", "waxed_"],
     "copper": [
-      { "block": "", "texture": "copper" },
-      { "block": "exposed_", "texture": "copper_exposed" },
-      { "block": "weathered_", "texture": "copper_weathered" },
-      { "block": "oxidized_", "texture": "copper_oxidized" }
+      { "block": "", "texture": "copper", "statue": "copper_golem" },
+      { "block": "exposed_", "texture": "copper_exposed", "statue": "copper_golem_exposed" },
+      { "block": "weathered_", "texture": "copper_weathered", "statue": "copper_golem_weathered" },
+      { "block": "oxidized_", "texture": "copper_oxidized", "statue": "copper_golem_oxidized" }
     ],
     "skull": [
       { "floor": "skeleton_skull", "wall": "skeleton_wall_skull", "model": "skeleton_skull" },
@@ -157,6 +157,18 @@
       "note": "DecoratedPotRenderer: base and sides with Sheets.DECORATED_POT_BASE/SIDE; YP(180 - HORIZONTAL_FACING.toYRot()) about the block centre",
       "block": "decorated_pot",
       "parts": [{ "model": "decorated_pot_base" }, { "model": "decorated_pot_sides" }],
+      "rotation": "facing"
+    },
+    {
+      "note": "CopperGolemStatueBlockRenderer: model by COPPER_GOLEM_POSE, CopperGolemOxidationLevels texture by WeatherState, renamed from exposed_copper_golem to copper_golem_exposed in 26.1; setupAnim root yRot = FACING.getOpposite(), zRot = pi, y = 0. The standing pose uses the mob's model, whose transform has its feet at the origin and 0.016 units up; translate(0.5, 0, 0.5) moves it to the block centre",
+      "each": ["wax", "copper"],
+      "block": "{wax}{copper.block}copper_golem_statue",
+      "parts": [
+        { "model": "copper_golem", "texture": ["copper_golem/{copper.block}copper_golem", "copper_golem/{copper.statue}"], "translation": [8, -0.016, 8], "when": { "copper_golem_pose": "standing" } },
+        { "model": "copper_golem_sitting", "texture": ["copper_golem/{copper.block}copper_golem", "copper_golem/{copper.statue}"], "when": { "copper_golem_pose": "sitting" } },
+        { "model": "copper_golem_running", "texture": ["copper_golem/{copper.block}copper_golem", "copper_golem/{copper.statue}"], "when": { "copper_golem_pose": "running" } },
+        { "model": "copper_golem_star", "texture": ["copper_golem/{copper.block}copper_golem", "copper_golem/{copper.statue}"], "when": { "copper_golem_pose": "star" } }
+      ],
       "rotation": "facing"
     }
   ]

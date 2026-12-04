@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { blockTextureRecords, expandBlocks, loadBlockFamilies, validateBlocks } from '../../extractors/entity-models/blocks.js';
+import { blockTextureRecords, expandBlocks, listTextures, loadBlockFamilies, validateBlocks } from '../../extractors/entity-models/blocks.js';
 import { writeDataset } from '../../extractors/entity-models/lib.js';
 
 function model(name, layers = { main: undefined }) {
@@ -29,6 +29,8 @@ const records = [
   model('skeleton_skull', { main: 'skeleton/skeleton' }),
   model('standing_banner', { main: 'banner_base', flag: 'banner_base' }),
   model('sign/standing/oak', { main: 'signs/oak' }),
+  model('copper_golem', { main: 'copper_golem/copper_golem', eyes: 'copper_golem/copper_golem_eyes' }),
+  model('copper_golem_star'),
 ];
 const facing = { property: 'facing', degrees: { south: 0, west: 270, north: 180, east: 90 } };
 
@@ -56,6 +58,16 @@ test('block families expand to parts, textures and rotations', async () => {
     translation: [0, 4, 4],
   });
   assert.deepEqual(index['minecraft:white_banner'].parts, [{ model: 'minecraft:standing_banner' }, { model: 'minecraft:standing_banner', layer: 'flag' }]);
+  assert.deepEqual(index['minecraft:waxed_exposed_copper_golem_statue'], {
+    parts: [
+      { model: 'minecraft:copper_golem', textureLocation: 'minecraft:textures/entity/copper_golem/exposed_copper_golem.png', translation: [8, -0.016, 8], when: { copper_golem_pose: 'standing' } },
+      { model: 'minecraft:copper_golem_star', textureLocation: 'minecraft:textures/entity/copper_golem/exposed_copper_golem.png', when: { copper_golem_pose: 'star' } },
+    ],
+    rotation: facing,
+  });
+  const renamed = expandBlocks(await loadBlockFamilies(), records, undefined,
+    listTextures(['assets/minecraft/textures/entity/copper_golem/copper_golem_exposed.png', 'assets/minecraft/blockstates/chest.json']));
+  assert.equal(renamed['minecraft:exposed_copper_golem_statue'].parts[0].textureLocation, 'minecraft:textures/entity/copper_golem/copper_golem_exposed.png');
   assert.deepEqual(blockTextureRecords({ 'minecraft:blue_bed': index['minecraft:blue_bed'] })[0].layers['part 0'].textureLocation,
     'minecraft:textures/entity/bed/blue.png');
 });
@@ -80,6 +92,7 @@ test('block index validation rejects malformed entries', () => {
     index => { index['minecraft:chest'].parts[0].textureLocation = 'minecraft:entity/chest.png'; },
     index => { index['minecraft:chest'].parts[0].when = { type: true }; },
     index => { index['minecraft:chest'].parts[0].extra = 1; },
+    index => { index['minecraft:chest'].parts[0].translation = [8, 0]; },
     index => { index['minecraft:chest'].rotation.step = -22.5; },
     index => { index['minecraft:chest'].rotation.degrees.south = 360; },
     index => { index['minecraft:chest'].translation = [0, 0, 0]; },
